@@ -12,7 +12,7 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)   # 👀 se fía de UN
 
 # ✍️ B2 · La llave de las sesiones (UD5, apartado 7.3). Así viene: escrita aquí, corta y conocida por todos.
 #         Que salga del entorno (SECRET_KEY, en servidor/radio.env). Y si no está, que la API no arranque.
-app.secret_key = "cambiame"
+app.secret_key = os.environ["SECRET_KEY"]
 
 
 # 👀 Datos de prueba, para el bloque B (todavía sin base de datos). En el C3 dejan de usarse.
@@ -25,16 +25,30 @@ PODCASTS_DE_PRUEBA = [
 
 # ✍️ C2 · La conexión con MariaDB (UD6, apartado 5.2): host, base, usuario y contraseña, del entorno (radio.env).
 #         Cada fila, un diccionario. Nada escrito a mano.
-def conectar():
-    raise RuntimeError("Sin hacer: conectar() (C2)")
+import pymysql
 
+def conectar():
+    return pymysql.connect(
+        host=os.environ["DB_HOST"],
+        user=os.environ["DB_USER"],
+        password=os.environ["DB_PASS"],
+        database=os.environ["DB_NAME"],
+        cursorclass=pymysql.cursors.DictCursor,
+    )
 
 # ✍️ C3 · Los podcasts de la tabla podcasts, del más nuevo al más viejo, con id, titulo, programa y minutos.
 #         Si buscar no está vacío, solo los que lo llevan en el título (LIKE). Lo escribe el oyente: consulta preparada.
 def leer_podcasts(buscar=""):
-    return [p for p in PODCASTS_DE_PRUEBA if buscar.lower() in p["titulo"].lower()]
+    # C3.3 - Consultar los podcasts reales de MariaDB
+    with conectar() as conexion:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, titulo, programa, minutos "
+                "FROM podcasts WHERE titulo LIKE %s ORDER BY fecha DESC",
+                ("%" + buscar + "%",)
+            )
 
-
+            return cursor.fetchall()
 @app.route("/api/salud")
 def salud():
     # 👀 Si contesta, Gunicorn funciona. «bd» dice con qué usuario entra la API en MariaDB (o por qué no puede).
@@ -64,7 +78,12 @@ def podcasts():
 #         - Si no existe: {"error": "No existe ese podcast"} con un 404, también en JSON.
 #         - Solo GET: con cualquier otro método, 405 (eso lo hace Flask solo, si la ruta está bien declarada).
 #         - /api/podcasts/abc (no es un número) también es un 404.
-
+@app.route("/api/podcasts/<int:id>")
+def podcast_por_id(id):
+    for p in leer_podcasts():
+        if p.get("id") == id:
+            return jsonify(p)
+    return jsonify({"error": "No existe ese podcast"}), 404
 
 @app.route("/api/entrar", methods=["POST"])
 def entrar():
@@ -80,4 +99,6 @@ def entrar():
 def estudio():
     # ✍️ B2 · El panel del estudio: solo para quien ha entrado (lleva la pulsera, es decir, «locutor» en la sesión).
     #         Sin pulsera: {"error": "Primero, POST /api/entrar"} con un 401. Ahora entra cualquiera.
-    return jsonify({"locutor": session.get("locutor"), "siguiente": "Noticias del puerto, a las 13:00"})
+    if not session.get("locutor"):
+        return jsonify({"error": "Primero, POST /api/entrar"}), 401
+    return jsonify({"estado": "ok", "locutor": session["locutor"]})

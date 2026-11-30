@@ -1,7 +1,11 @@
 -- ✍️ C1 · Los usuarios de la base de datos de Radio Marea (UD6, apartado 3).
 -- Se aplica como root, dentro del servidor de MariaDB, con: ./practica.sh sql
 -- Lo puedes aplicar todas las veces que quieras: por eso cada orden empieza con «IF NOT EXISTS» / «IF EXISTS».
+CREATE USER IF NOT EXISTS 'radio_web'@'%' IDENTIFIED BY 'PonAquiUnaClaveSegura';
+GRANT SELECT ON radio.* TO 'radio_web'@'%';
 
+DROP USER IF EXISTS 'root'@'%';
+FLUSH PRIVILEGES;
 -- 👀 Ejemplo: un usuario para las copias de seguridad, que solo lee. Así se crea, y así se le da permiso.
 CREATE USER IF NOT EXISTS 'radio_copias'@'%' IDENTIFIED BY 'copia-de-la-marea-2026';
 GRANT SELECT ON radio.* TO 'radio_copias'@'%';
